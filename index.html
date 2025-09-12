@@ -2,7 +2,7 @@
 <html lang="en" >
 <head>
   <meta charset="UTF-8" />
-  <title>Ultra Complex Dinosaur Jumping Game</title>
+  <title>Ultra Complex Dinosaur Jumping Game - Fixed Jump</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <style>
     /* Reset & base */
@@ -37,6 +37,7 @@
         0 0 30px #00ffea88 inset,
         0 0 50px #00fffaff;
       user-select:none;
+      touch-action: manipulation;
     }
 
     /* Ground */
@@ -130,6 +131,7 @@
       z-index: 15;
       user-select:none;
       perspective: 800px;
+      will-change: transform;
     }
 
     /* Dino body */
@@ -230,6 +232,7 @@
       user-select:none;
       filter: drop-shadow(0 0 8px #ff2c2c);
       z-index: 12;
+      will-change: left;
     }
     .obstacle.tall {
       height: 60px;
@@ -287,12 +290,13 @@
       transition: all 0.3s ease-in-out;
       filter: drop-shadow(0 0 15px #00fff9);
     }
-    .overlay button:hover {
+    .overlay button:hover, .overlay button:focus {
       background: #00fff9;
       color: #111;
       text-shadow: none;
       filter: none;
       transform: scale(1.1);
+      outline: none;
     }
 
     @keyframes glitch {
@@ -348,7 +352,6 @@
         right: 10px;
       }
     }
-
   </style>
 </head>
 <body>
@@ -356,7 +359,7 @@
     <div id="mountain2" class="mountain-layer"></div>
     <div id="mountain1" class="mountain-layer"></div>
     <div id="ground"></div>
-    <div id="dino" aria-live="polite" aria-atomic="true">
+    <div id="dino" aria-live="polite" aria-atomic="true" aria-label="Player dinosaur">
       <div id="dino-body">
         <div id="eye" aria-hidden="true"></div>
         <div id="dino-legs">
@@ -386,7 +389,6 @@
     (() => {
       const gameContainer = document.getElementById('game-container');
       const dino = document.getElementById('dino');
-      const dinoBody = document.getElementById('dino-body');
       const scoreDisplay = document.getElementById('score');
       const startOverlay = document.getElementById('start-overlay');
       const gameoverOverlay = document.getElementById('gameover-overlay');
@@ -396,31 +398,27 @@
 
       const GROUND_HEIGHT = 40;
       const GAME_WIDTH = gameContainer.clientWidth;
-      const GAME_HEIGHT = gameContainer.clientHeight;
 
       let obstacles = [];
-      let gameSpeed = 6; // initial speed, increases with score
+      let gameSpeed = 6;
       let score = 0;
       let animationFrameId;
       let lastTimestamp = 0;
       let spawnTimer = 0;
-      let spawnInterval = 1500; // ms between obstacles
+      let spawnInterval = 1500;
       let isJumping = false;
-      let jumpStart = 0;
-      let jumpDuration = 700; // total jump duration in ms
-      let jumpHeight = 130;
-      let dinoBottom = GROUND_HEIGHT;
       let velocityY = 0;
-      let gravity = 0.0018;
+      let gravity = 0.0025;
+      let dinoBottom = GROUND_HEIGHT;
       let isGameRunning = false;
       let isPaused = false;
 
-      // Dino jump function
-      function jump(timestamp){
+      // Initiate jump velocity & flag
+      function jump() {
+        if (!isGameRunning || isPaused) return;
         if (!isJumping) {
           isJumping = true;
-          jumpStart = timestamp || performance.now();
-          velocityY = -0.7;
+          velocityY = 0.75;  // Initial jump impulse
         }
       }
 
@@ -429,7 +427,7 @@
         const obstacle = document.createElement('div');
         obstacle.classList.add('obstacle');
 
-        // Randomize type
+        // Random obstacle type & height
         const typeRand = Math.random();
         if(typeRand < 0.4) {
           obstacle.classList.add('tall');
@@ -442,8 +440,7 @@
           obstacle.style.width = '24px';
         }
 
-        // Randomize initial position - start just beyond right boundary
-        obstacle.style.left = GAME_WIDTH + 20 + 'px';
+        obstacle.style.left = GAME_WIDTH + 30 + 'px';
         obstacle.style.bottom = GROUND_HEIGHT + 'px';
 
         gameContainer.appendChild(obstacle);
@@ -465,9 +462,9 @@
         gameSpeed = 6;
         spawnInterval = 1500;
         isJumping = false;
-        dinoBottom = GROUND_HEIGHT;
         velocityY = 0;
-        dino.style.transform = `translateY(0px)`;
+        dinoBottom = GROUND_HEIGHT;
+        dino.style.transform = `translateY(0)`;
         scoreDisplay.textContent = `SCORE: 0`;
         startOverlay.classList.add('hidden');
         gameoverOverlay.classList.add('hidden');
@@ -478,7 +475,7 @@
         animationFrameId = requestAnimationFrame(gameLoop);
       }
 
-      // Collision detection
+      // Collision detection helper
       function detectCollision(rect1, rect2){
         return !(rect1.right < rect2.left ||
                  rect1.left > rect2.right ||
@@ -486,7 +483,7 @@
                  rect1.top > rect2.bottom);
       }
 
-      // Game over handler
+      // Game over logic
       function gameOver(){
         isGameRunning = false;
         isPaused = true;
@@ -495,7 +492,7 @@
         cancelAnimationFrame(animationFrameId);
       }
 
-      // Game loop
+      // Game loop main function
       function gameLoop(timestamp = 0){
         if(!isGameRunning || isPaused) return;
 
@@ -510,43 +507,43 @@
           const obstacle = createObstacle();
           obstacles.push(obstacle);
 
-          // Increase difficulty
+          // Increase difficulty gradually
           if(spawnInterval > 700) spawnInterval -= 10;
           if(gameSpeed < 18) gameSpeed += 0.1;
         }
 
-        // Move obstacles left
-        for(let i = obstacles.length -1; i >= 0; i--){
+        // Move obstacles and remove off-screen
+        for(let i = obstacles.length - 1; i >= 0; i--){
           const obs = obstacles[i];
           let currentLeft = parseFloat(obs.style.left);
           currentLeft -= gameSpeed;
           obs.style.left = currentLeft + 'px';
 
-          // Remove if off-screen
           if(currentLeft < -50){
             removeObstacle(obs);
-            obstacles.splice(i,1);
+            obstacles.splice(i, 1);
             score++;
             scoreDisplay.textContent = `SCORE: ${score.toString().padStart(4, '0')}`;
           }
         }
 
-        // Dino jump physics
+        // Dino jump physics: integrate velocity and gravity
         if(isJumping){
-          velocityY += gravity * delta;
+          velocityY -= gravity * delta;
           dinoBottom += velocityY * delta;
 
           if(dinoBottom <= GROUND_HEIGHT){
             dinoBottom = GROUND_HEIGHT;
-            velocityY = 0;
             isJumping = false;
+            velocityY = 0;
           }
         }
 
-        // Update dino position
-        dino.style.transform = `translateY(-${dinoBottom - GROUND_HEIGHT}px)`;
+        // Apply vertical transform to dino
+        const jumpHeight = dinoBottom - GROUND_HEIGHT;
+        dino.style.transform = `translateY(-${jumpHeight}px)`;
 
-        // Collision detection (approximate bounding boxes)
+        // Collision detection
         const dinoRect = dino.getBoundingClientRect();
         for(const obs of obstacles){
           const obsRect = obs.getBoundingClientRect();
@@ -572,7 +569,7 @@
         }
       }
 
-      // Controls
+      // Keyboard event handler
       function keyDownHandler(e){
         if(e.code === 'Space' || e.code === 'ArrowUp'){
           e.preventDefault();
@@ -583,24 +580,28 @@
         }
       }
 
-      function clickHandler(){
+      // Click/tap handler
+      function clickHandler(e){
+        // Only trigger jump if clicking on game container (not buttons)
+        if(e.target.tagName === 'BUTTON') return;
         if(!isGameRunning) return;
         if(!isPaused) jump();
       }
 
-      // Start button handler
+      // Button event listeners
       startBtn.addEventListener('click', () => {
         resetGame();
       });
       restartBtn.addEventListener('click', () => {
         resetGame();
       });
+
+      // Attach event listeners
       window.addEventListener('keydown', keyDownHandler);
       gameContainer.addEventListener('click', clickHandler);
 
-      // Accessibility: announce instructions
-      startOverlay.querySelector('p').setAttribute('role','alert');
-
+      // Accessibility: Focus start button on load
+      startBtn.focus();
     })();
   </script>
 </body>
